@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root{--az:#1f4e78;--ok:#1e8e3e;--warn:#e37400;--bad:#c5221f;--cinza:#5f6368;--bg:#f1f3f4}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:#202124;font-size:15px}
+  header{background:var(--az);color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  header h1{font-size:17px;margin:0}
+  header small{opacity:.85;display:block;font-size:12px}
+  main{padding:10px;max-width:640px;margin:auto}
+  .card{background:#fff;border-radius:10px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .hide{display:none!important}
+  label{display:block;font-size:13px;color:var(--cinza);margin:6px 0 2px}
+  input,select,textarea{width:100%;padding:10px;font-size:16px;border:1px solid #c4c7c5;border-radius:8px;background:#fff}
+  button,.btn{border:0;border-radius:8px;padding:11px 14px;font-size:15px;background:#e8eaed;color:#202124;cursor:pointer;display:inline-block;text-align:center}
+  button.pri,.btn.pri{background:var(--az);color:#fff}
+  button.lnk{background:none;color:var(--az);padding:4px;text-decoration:underline}
+  button:disabled{opacity:.5}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .row>*{flex:1}
+  .row>.fix{flex:0 0 auto}
+  .bar{height:10px;background:#e8eaed;border-radius:6px;overflow:hidden;margin:8px 0}
+  .bar div{height:100%;background:var(--ok);width:0;transition:width .3s}
+  .small{font-size:13px;color:var(--cinza)}
+  .tag{font-size:11px;padding:3px 8px;border-radius:10px;background:#e8eaed;font-weight:600;white-space:nowrap}
+  .tag.ok{background:#ceead6;color:var(--ok)} .tag.and{background:#fef7e0;color:var(--warn)}
+  #reader{width:100%;border-radius:8px;overflow:hidden}
+  .res-ok{border-left:8px solid var(--ok)} .res-warn{border-left:8px solid var(--warn)}
+  .res-bad{border-left:8px solid var(--bad)} .res-rep{border-left:8px solid var(--cinza)} .res-info{border-left:8px solid var(--az)}
+  .tit{font-size:19px;font-weight:700;margin-bottom:4px}
+  .eqp{font-size:16px;font-weight:600;margin:6px 0}
+  .grid{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px}
+  .grid span{color:var(--cinza)}
+  .alerta{background:#fef7e0;border-radius:8px;padding:8px;margin:8px 0;font-size:14px}
+  .chip{padding:8px 10px;font-size:13px;border-radius:16px;margin:3px 2px;background:#e8eaed;flex:0 0 auto}
+  .chip.sel{background:var(--az);color:#fff}
+  ul{list-style:none;padding:0;margin:6px 0;max-height:50vh;overflow:auto}
+  li{padding:8px 4px;border-bottom:1px solid #eee;font-size:14px}
+  li small{color:var(--cinza)}
+  .eq-on{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:4px}
+  #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#323232;color:#fff;padding:10px 16px;border-radius:8px;max-width:92%;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+  #toast.on{opacity:1}
+  .cand{display:block;width:100%;text-align:left;margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Inventário · Eng. Clínica</h1><small id="hInv">—</small></div>
+  <div style="text-align:right"><small id="hUser"></small><button id="btnSair" class="lnk hide" style="color:#fff">sair</button></div>
+</header>
+<main>
+
+  <!-- LOGIN -->
+  <section id="vLogin" class="card">
+    <div class="tit">Entrar</div>
+    <label>Login</label><input id="lgLogin" autocapitalize="none" autocomplete="username">
+    <label>PIN</label><input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password">
+    <div class="row"><button id="btnEntrar" class="pri">Entrar</button></div>
+    <p class="small">Acesso cadastrado pela Engenharia Clínica. Esqueceu o PIN? Peça a um administrador para redefinir.</p>
+  </section>
+
+  <!-- ESCOLHA DO LOCAL -->
+  <section id="vLocal" class="card hide">
+    <div class="tit">Onde você está?</div>
+    <label>Local / setor do inventário</label>
+    <select id="selLocal"></select>
+    <input id="localOutro" class="hide" placeholder="Digite o nome do local (ex.: Corredor 2º andar)" style="margin-top:8px">
+    <div class="row"><button id="btnIniciar" class="pri">Inventário completo</button></div>
+    <div class="row"><button id="btnRondas">🔍 Ronda (só não conformidades)</button></div>
+    <p class="small">Local fora da lista (corredor, depósito…)? Escolha "Outro local" no fim da lista.</p>
+  </section>
+
+  <!-- PAINEL DO SETOR -->
+  <section id="vPainel" class="card hide">
+    <div class="row" style="margin-top:0"><b id="pLocal"></b><span id="pStatus" class="tag fix"></span><button id="btnTrocar" class="lnk fix">trocar local</button></div>
+    <div class="bar"><div id="pBar"></div></div>
+    <div id="pTxt" class="small"></div>
+    <div id="pEquipe" class="small" style="margin-top:4px"></div>
+    <div class="row">
+      <button id="btnPend">Pendentes</button>
+      <button id="btnOutro">Em outro local</button>
+      <button id="btnRec">Recebidos</button>
+    </div>
+    <div class="row"><button id="btnLidos">✏️ Lidos aqui · tratar não conformidades</button></div>
+    <div class="row"><button id="btnConcluir" class="hide"></button><button id="btnAtualizar" class="fix">⟳</button></div>
+    <div id="lista" class="hide">
+      <input id="filtro" placeholder="Filtrar por nome, patrimônio, TAG…" style="margin-top:8px">
+      <ul id="ul"></ul>
+    </div>
+  </section>
+
+  <!-- RONDAS DO SETOR -->
+  <section id="vRondas" class="card hide">
+    <div class="row" style="margin-top:0"><b>Rondas · <span id="rsSetor"></span></b><button id="btnVoltarR" class="lnk fix">trocar local</button></div>
+    <p class="small">Na ronda você lê tudo o que encontrar no setor; o resultado aponta só as não conformidades.</p>
+    <div class="row"><button id="btnNovaRonda" class="pri">▶ Iniciar ronda neste setor</button></div>
+    <ul id="ulRondas"></ul>
+  </section>
+
+  <!-- RONDA EM ANDAMENTO -->
+  <section id="vRonda" class="card hide">
+    <div class="row" style="margin-top:0"><b id="roTit"></b><span id="roStatus" class="tag fix"></span><button id="btnSairRonda" class="lnk fix">voltar</button></div>
+    <div class="bar"><div id="roBar"></div></div>
+    <div id="roTxt" class="small"></div>
+    <div id="roResumo"></div>
+    <div class="row">
+      <button id="btnRoNC" class="pri">Não conformidades</button>
+      <button id="btnRoTodas">Todas as leituras</button>
+    </div>
+    <p class="small" style="margin:6px 0 0">Toque num item para marcar identificação, observação ou excluir.</p>
+    <ul id="ulRonda"></ul>
+    <div class="row"><button id="btnFecharRonda" class="hide">Fechar ronda</button><button id="btnAtuRonda" class="fix">⟳</button></div>
+  </section>
+
+  <!-- LEITOR -->
+  <section id="vScan" class="card hide">
+    <label class="btn pri" style="display:block;margin:0;padding:16px;font-size:17px;color:#fff">📷 Ler etiqueta (tirar foto do QR)
+      <input id="foto" type="file" accept="image/*" capture="environment" hidden></label>
+    <p class="small" style="margin:6px 0 0">Enquadre só a etiqueta, de perto e com o QR nítido.</p>
+    <div id="reader" style="margin-top:8px"></div>
+    <div class="row"><button id="btnCam">🎥 Câmera ao vivo (se o aparelho permitir)</button></div>
+    <div class="row">
+      <select id="campo" class="fix" style="width:auto">
+        <option value="PAT">Patrimônio</option><option value="TAG">TAG</option>
+        <option value="SERIE">Nº Série</option><option value="">Qualquer</option>
+      </select>
+      <input id="manual" placeholder="Digitar código">
+      <button id="btnBuscar" class="fix">OK</button>
+    </div>
+    <div class="row small">
+      <label style="margin:0;flex:0 0 auto"><input type="checkbox" id="continuo" style="width:auto"> leitura contínua</label>
+      <label style="margin:0;flex:0 0 auto"><input type="checkbox" id="soConsulta" style="width:auto"> só consultar</label>
+    </div>
+  </section>
+
+  <section id="vRes" class="card hide"></section>
+
+  <section id="vHist" class="card hide">
+    <b>Minhas últimas leituras</b>
+    <ul id="ulHist"></ul>
+  </section>
+</main>
+<div id="reader-file" style="display:none"></div>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const S = {
+  token: localStorage.getItem('inv_token') || '', user: null, inv: '', ident: [], setores: [],
+  modo: 'inv', ronda: null,
+  local: localStorage.getItem('inv_local') || '', painel: null, ocupado: false, ultTxt: '', ultT: 0,
+  hist: [], modoLista: 'pend', atual: null, lidos: [], roLista: 'nc', vistos: new Set()
+};
+let qr = null, qrFile = null, camOn = false, timer = null;
+
+/* ---------- utilidades ---------- */
+/* Dentro do Google usa google.script.run; fora (GitHub Pages, com câmera ao vivo) chama a API do Apps Script. */
+const API_URL = 'https://script.google.com/macros/s/AKfycbxh9z5CeklLip9qJnU41r_hMxGsTcWGMTUHsi8QGoBg_l5V63bSJ824D36FHYAZ2tuteg/exec';
+const EXTERNO = !(window.google && google.script && google.script.run);
+function gs(fn, ...args) {
+  if (EXTERNO) {
+    return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .then(r => r.json(), () => { throw new Error('Sem conexão com o servidor. Verifique a internet.'); })
+      .then(j => { if (!j.ok) throw new Error(j.error); return j.data; });
+  }
+  return new Promise((ok, err) => google.script.run
+    .withSuccessHandler(ok)
+    .withFailureHandler(e => err(e instanceof Error ? e : new Error(e && e.message ? e.message : String(e))))[fn](...args));
+}
+function api(fn, ...args) {   // chamadas autenticadas
+  return gs(fn, S.token, ...args).catch(e => {
+    if (String(e.message).indexOf('SESSAO_EXPIRADA') >= 0) { sairLocal(); toast('Sessão expirada. Entre novamente.', 4000); }
+    throw e;
+  });
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+let tT;
+function toast(m, ms) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('on'), ms || 2500); }
+function erro(e) { if (String(e.message).indexOf('SESSAO_EXPIRADA') < 0) toast('⚠️ ' + String(e.message || e).replace(/^(Exception|Error|Erro):\s*/i, ''), 6000); }
+/* Sons diferentes para cada resultado:
+ *  ok   = CONFORME: dois bipes agudos curtos, subindo ("bi-bip")
+ *  warn = LUGAR ERRADO (setor divergente): dois tons graves e longos ("bóóm-bóóm")
+ *  bad  = NÃO CADASTRADO / erro: três tons bem graves e ásperos
+ *  rep  = JÁ LIDO: um bipe médio único */
+const SONS = {
+  ok:   { onda: 'sine',     notas: [[1300, .08], [0, .04], [1750, .11]], vib: [60] },
+  warn: { onda: 'square',   notas: [[420, .26], [0, .09], [420, .26]], vib: [250, 100, 250] },
+  bad:  { onda: 'sawtooth', notas: [[240, .15], [0, .06], [240, .15], [0, .06], [240, .15]], vib: [150, 60, 150, 60, 150] },
+  rep:  { onda: 'triangle', notas: [[900, .16]], vib: [40] }
+};
+function audioCtx() {
+  const C = window.AudioContext || window.webkitAudioContext;
+  if (!C) return null;
+  const c = audioCtx.c || (audioCtx.c = new C());
+  if (c.state === 'suspended') c.resume();
+  return c;
+}
+function beep(tipo) {
+  const s = SONS[tipo] || SONS.rep;
+  try {
+    const c = audioCtx(); if (!c) throw 0;
+    let t = c.currentTime + .01;
+    s.notas.forEach(([f, d]) => {
+      if (f) {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = s.onda; o.frequency.value = f;
+        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.25, t + .01);
+        g.gain.setValueAtTime(.25, t + d - .02); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + .02);
+      }
+      t += d;
+    });
+  } catch (e) { }
+  if (navigator.vibrate) navigator.vibrate(s.vib);
+}
+// iPhone só libera o som depois de um toque na tela: destrava o áudio no primeiro toque
+document.addEventListener('touchstart', audioCtx, { once: true, passive: true });
+document.addEventListener('click', audioCtx, { once: true });
+function mostrar(...ids) { ['vLogin', 'vLocal', 'vPainel', 'vRondas', 'vRonda', 'vScan', 'vRes', 'vHist'].forEach(i => $(i).classList.toggle('hide', ids.indexOf(i) < 0)); }
+
+/* ---------- login ---------- */
+async function entrar() {
+  const l = $('lgLogin').value.trim(), p = $('lgPin').value.trim();
+  if (!l || !p) return toast('Informe login e PIN.');
+  $('btnEntrar').disabled = true;
+  try {
+    const r = await gs('login', l, p);
+    S.token = r.token; localStorage.setItem('inv_token', r.token); localStorage.setItem('inv_login', l);
+    $('lgPin').value = '';
+    aplicarInicio(r);
+  } catch (e) { erro(e); } finally { $('btnEntrar').disabled = false; }
+}
+function aplicarInicio(r) {
+  S.user = r.usuario; S.inv = r.inventario; S.ident = r.ident || []; S.setores = r.setores;
+  $('hInv').textContent = r.inventario;
+  $('hUser').textContent = r.usuario.nome + ' · ' + r.usuario.perfil;
+  $('btnSair').classList.remove('hide');
+  const OUTRO = '__outro__';
+  $('selLocal').innerHTML = '<option value="">Selecione o setor…</option>' +
+    r.setores.map(s => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('') +
+    '<option value="' + OUTRO + '">Outro local (digitar)…</option>';
+  const conhecido = r.setores.some(s => normal(s) === normal(S.local));
+  $('selLocal').value = !S.local ? '' : conhecido ? r.setores.find(s => normal(s) === normal(S.local)) : OUTRO;
+  $('localOutro').value = conhecido ? '' : S.local;
+  $('localOutro').classList.toggle('hide', $('selLocal').value !== OUTRO);
+  const cons = !r.usuario.perm.registrar;
+  $('soConsulta').checked = cons; $('soConsulta').disabled = cons;
+  mostrar('vLocal');
+}
+async function sair() {
+  await pararCamera(); try { await gs('logout', S.token); } catch (e) { }
+  sairLocal();
+}
+function sairLocal() {
+  pararCamera(); clearInterval(timer);
+  S.token = ''; S.user = null; localStorage.removeItem('inv_token');
+  $('hUser').textContent = ''; $('hInv').textContent = '—'; $('btnSair').classList.add('hide');
+  mostrar('vLogin');
+}
+
+/* ---------- painel do setor ---------- */
+function lerLocal() {
+  const sel = $('selLocal').value;
+  const l = (sel === '__outro__' ? $('localOutro').value : sel).trim();
+  if (!l) { toast(sel === '__outro__' ? 'Digite o nome do local.' : 'Selecione o setor.'); return ''; }
+  S.local = l; localStorage.setItem('inv_local', l);
+  return l;
+}
+async function iniciar() {
+  if (!lerLocal()) return;
+  S.modo = 'inv'; S.ronda = null;
+  mostrar('vPainel', 'vScan');
+  if (S.hist.length) $('vHist').classList.remove('hide');
+  await carregarPainel();
+  clearInterval(timer);
+  timer = setInterval(() => { if (!document.hidden && !S.ocupado) carregarPainel(true); }, 40000);
+}
+async function carregarPainel(silencioso) {
+  if (!silencioso) $('pTxt').textContent = 'Carregando…';
+  try { S.painel = await api('getPainelSetor', S.local); renderPainel(); }
+  catch (e) { if (!silencioso) erro(e); }
+}
+function renderPainel() {
+  const p = S.painel; if (!p) return;
+  $('pLocal').textContent = p.local;
+  const st = $('pStatus'); st.textContent = p.status;
+  st.className = 'tag fix ' + (p.status === 'CONCLUÍDO' ? 'ok' : p.status === 'EM ANDAMENTO' ? 'and' : '');
+  const pct = p.total ? Math.round(100 * p.conformes / p.total) : 0;
+  $('pBar').style.width = pct + '%';
+  $('pTxt').innerHTML = p.total
+    ? '<b>' + p.conformes + '</b> de <b>' + p.total + '</b> localizados aqui (' + pct + '%) · <b>' + p.pendentes.length + '</b> pendentes' +
+      (p.emOutro.length ? ' · ' + p.emOutro.length + ' achados em outro local' : '') +
+      (p.recebidos.length ? ' · ' + p.recebidos.length + ' recebidos de fora/sem cadastro' : '')
+    : 'Nenhum equipamento cadastrado neste local.' + (p.recebidos.length ? ' ' + p.recebidos.length + ' leitura(s) aqui.' : '');
+  $('pTxt').innerHTML += '<br><span style="font-size:11px">atualizado ' + esc(p.atualizado.slice(11)) + ' · atualiza sozinho a cada 40 s</span>';
+  $('pEquipe').innerHTML = p.equipe.length
+    ? 'Equipe aqui: ' + p.equipe.map(e => (e.online ? '<span class="eq-on"></span>' : '') + esc(e.nome) + ' (' + e.leituras + ')').join(', ')
+    : '';
+  $('btnPend').textContent = 'Pendentes (' + p.pendentes.length + ')';
+  $('btnOutro').textContent = 'Em outro local (' + p.emOutro.length + ')';
+  $('btnRec').textContent = 'Recebidos (' + p.recebidos.length + ')';
+  const bc = $('btnConcluir');
+  bc.classList.toggle('hide', !(S.user && S.user.perm.concluir));
+  bc.textContent = p.status === 'CONCLUÍDO' ? 'Reabrir setor' : 'Concluir setor';
+  if (!$('lista').classList.contains('hide')) renderLista();
+}
+function renderLista() {
+  const p = S.painel, f = $('filtro').value.trim().toUpperCase();
+  let it = [];
+  if (S.modoLista === 'pend') it = p.pendentes.map(e => ({ t: e.eqp, s: 'Pat ' + (e.pat || '-') + ' · TAG ' + (e.tag || '-') + ' · ' + (e.mod || '') + ' · S/N ' + (e.serie || '-') }));
+  if (S.modoLista === 'outro') it = p.emOutro.map(e => ({ t: e.eqp, s: 'Pat ' + (e.pat || '-') + ' · achado em ' + e.local + ' por ' + e.por + ' (' + e.data + ')' }));
+  if (S.modoLista === 'rec') it = p.recebidos.map(r => ({ t: r.eqp || 'NÃO CADASTRADO', s: r.resultado + ' · Pat ' + (r.pat || '-') + ' · pertence a ' + (r.setor || '?') + ' · lido por ' + r.por }));
+  if (S.modoLista === 'lidos') it = S.lidos.map((l, k) => ({ k: k, nc: l.resultado !== 'CONFORME' || !!l.cond,
+    t: (l.resultado !== 'CONFORME' || l.cond ? '⚠️ ' : '✅ ') + (l.eqp || 'NÃO CADASTRADO'),
+    s: 'Pat ' + (l.pat || '-') + ' · TAG ' + (l.tag || '-') + ' · ' + l.resultado + (l.cond ? ' · ' + l.cond : '') + ' · ' + l.nome + ' ' + String(l.data).slice(11, 16) }));
+  it = it.filter(i => !f || (i.t + ' ' + i.s).toUpperCase().indexOf(f) >= 0);
+  $('ul').innerHTML = it.length ? it.map(i => '<li' + (i.k != null ? ' data-k="' + i.k + '" style="cursor:pointer"' : '') + '><b>' + esc(i.t) + '</b><br><small>' + esc(i.s) + '</small></li>').join('') : '<li><i>Nada aqui.</i></li>';
+}
+async function lista(m) {
+  const aberta = !$('lista').classList.contains('hide');
+  if (aberta && S.modoLista === m) { $('lista').classList.add('hide'); return; }
+  S.modoLista = m; $('lista').classList.remove('hide');
+  if (m === 'lidos') {
+    $('ul').innerHTML = '<li class="small">Carregando…</li>';
+    try { S.lidos = await api('leiturasLocal', S.local); } catch (e) { erro(e); }
+  }
+  renderLista();
+}
+/* Abre uma leitura já feita para tratar depois (identificação, observação, excluir) */
+function abrirLeituraInv(l) {
+  const box = $('vRes'); box.classList.remove('hide');
+  S.atual = { status: 'OK', edicao: true, linha: l.linha, equipamento: l.id ? { id: l.id } : null, codigo: l.cod, ref: l };
+  box.className = 'card ' + (l.resultado === 'CONFORME' ? 'res-ok' : l.resultado === 'NC - NÃO CADASTRADO' ? 'res-bad' : 'res-warn');
+  box.innerHTML = '<div class="tit">✏️ ' + esc(l.resultado) + '</div>' +
+    '<div class="small">Lido por ' + esc(l.nome) + ' em ' + esc(l.data) + ' · local ' + esc(l.local) + '</div>' +
+    (l.eqp ? blocoEquip(l) : '<div class="alerta">Código lido: ' + esc(l.cod) + '</div>') + htmlIdent(l.cond) +
+    '<label>Observação</label><textarea id="obs" rows="2" placeholder="Opcional">' + esc(l.obs) + '</textarea>' +
+    '<div class="row"><button data-a="obs">Salvar obs.</button><button data-a="desf">Excluir leitura</button></div>' +
+    '<div class="row"><button data-a="fechar">Fechar</button></div>';
+  setTimeout(() => { try { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { } }, 50);
+}
+async function concluirOuReabrir() {
+  const p = S.painel;
+  if (p.status === 'CONCLUÍDO') {
+    if (!confirm('Reabrir ' + p.local + '?')) return;
+    try { S.painel = await api('reabrirSetor', p.local); renderPainel(); toast('Setor reaberto.'); } catch (e) { erro(e); }
+    return;
+  }
+  if (!confirm('Concluir ' + p.local + '?\n\n' + p.pendentes.length + ' item(ns) pendente(s) entrarão como NÃO LOCALIZADOS no relatório.')) return;
+  try { S.painel = await api('concluirSetor', p.local); renderPainel(); toast('Setor concluído.'); } catch (e) { erro(e); }
+}
+
+/* ---------- câmera ---------- */
+function formatos() {
+  if (typeof Html5QrcodeSupportedFormats === 'undefined') return undefined;
+  const F = Html5QrcodeSupportedFormats;
+  return [F.QR_CODE, F.DATA_MATRIX, F.CODE_128, F.CODE_39, F.EAN_13];
+}
+async function ligarCamera() {
+  if (camOn) return pararCamera();
+  try {
+    if (!qr) qr = new Html5Qrcode('reader', { formatsToSupport: formatos(), experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    await qr.start({ facingMode: 'environment' },
+      { fps: 10, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * .75); return { width: s, height: s }; } },
+      onDecode, () => { });
+    camOn = true; $('btnCam').textContent = '⏹ Desligar câmera ao vivo';
+  } catch (e) {
+    if (EXTERNO) { toast('Não consegui abrir a câmera. Permita o acesso à câmera para este site nas configurações do navegador. (' + (e.message || e) + ')', 7000); return; }
+    // Dentro do Google a câmera ao vivo é bloqueada: esconde a opção e fica só a foto
+    localStorage.setItem('inv_live_off', '1');
+    $('btnCam').parentElement.classList.add('hide');
+    $('continuo').parentElement.classList.add('hide');
+    toast('Câmera ao vivo bloqueada neste aparelho. Use o botão "Ler etiqueta", que funciona por foto.', 6000);
+  }
+}
+async function pararCamera() {
+  try { if (qr && camOn) await qr.stop(); } catch (e) { }
+  camOn = false; $('btnCam').textContent = EXTERNO ? '🎥 Ligar câmera ao vivo' : '🎥 Câmera ao vivo (se o aparelho permitir)';
+}
+function retomar() { try { if (qr && camOn) qr.resume(); } catch (e) { } }
+function onDecode(txt) {
+  const agora = Date.now();
+  if (S.ocupado) return;
+  if (txt === S.ultTxt && agora - S.ultT < 5000) return;
+  S.ultTxt = txt; S.ultT = agora;
+  // leitura contínua: o mesmo QR que continua na frente da câmera não é enviado de novo
+  const chave = (S.modo === 'ronda' && S.ronda ? S.ronda.id : S.local) + '|' + txt;
+  if ($('continuo').checked && S.vistos.has(chave)) return;
+  S.vistos.add(chave);
+  if (camOn && !$('continuo').checked) { try { qr.pause(true); } catch (e) { } }
+  processar(txt, 'QR');
+}
+/* Reduz a foto (celular tira 12 MP; o QR lê melhor e mais rápido numa imagem menor) */
+function reduzir(file, maxLado) {
+  return new Promise((ok, err) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, maxLado / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => b ? ok(new File([b], 'qr.jpg', { type: 'image/jpeg' })) : err(new Error('falha ao reduzir')), 'image/jpeg', .92);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); err(new Error('imagem inválida')); };
+    img.src = url;
+  });
+}
+async function lerFoto(ev) {
+  const f = ev.target.files[0]; if (!f) return;
+  const box = $('vRes'); box.className = 'card res-info'; box.innerHTML = '<div class="small">Lendo o QR da foto…</div>';
+  try {
+    if (!qrFile) qrFile = new Html5Qrcode('reader-file', { formatsToSupport: formatos(), verbose: false });
+    let txt = null;
+    for (const lado of [1600, 1000, 2400]) {   // tenta em tamanhos diferentes
+      try { txt = await qrFile.scanFile(await reduzir(f, lado), false); break; } catch (e) { }
+    }
+    if (!txt) { try { txt = await qrFile.scanFile(f, false); } catch (e) { } }
+    if (!txt) throw new Error('sem QR');
+    processar(txt, 'FOTO');
+  } catch (e) {
+    beep('bad'); box.className = 'card hide';
+    toast('Não encontrei o QR na foto. Chegue mais perto da etiqueta, com boa luz, e tente de novo. Ou digite o patrimônio.', 5000);
+  }
+  finally { ev.target.value = ''; }
+}
+function buscarManual() {
+  const v = $('manual').value.trim(); if (!v) return;
+  const pre = $('campo').value;
+  processar(pre ? pre + ':' + v : v, 'MANUAL');
+  $('manual').value = '';
+}
+
+/* ---------- leitura ---------- */
+async function processar(codigo, metodo) {
+  if (!S.local) return toast('Escolha o local primeiro.');
+  S.ocupado = true;
+  const box = $('vRes'); box.className = 'card res-info'; box.innerHTML = '<div class="small">Consultando ' + esc(codigo.slice(-40)) + '…</div>';
+  try {
+    if (S.modo === 'ronda' && !$('soConsulta').checked) {
+      const r = await api('registrarRonda', { ronda: S.ronda.id, codigo: codigo, metodo: metodo, local: S.local });
+      if (r.status === 'AMBIGUO') tratar(r, metodo); else tratarRonda(r);
+    } else {
+      const r = $('soConsulta').checked ? await api('consultar', codigo) : await api('registrarLeitura', { codigo: codigo, metodo: metodo, local: S.local });
+      tratar(r, metodo);
+    }
+  } catch (e) { beep('bad'); erro(e); box.className = 'card hide'; retomar(); }
+  finally { S.ocupado = false; }
+}
+function blocoEquip(e) {
+  return '<div class="eqp">' + esc(e.eqp) + '</div><div class="grid">' +
+    '<span>Modelo</span><b>' + esc(e.mod) + '</b><span>Fabricante</span><b>' + esc(e.fab) + '</b>' +
+    '<span>Patrimônio</span><b>' + esc(e.pat) + '</b><span>TAG</span><b>' + esc(e.tag) + '</b>' +
+    '<span>Nº Série</span><b>' + esc(e.serie) + '</b><span>Situação</span><b>' + esc(e.sit) + '</b>' +
+    '<span>Pertence a</span><b>' + esc(e.setor) + '</b></div>';
+}
+function tratar(r, metodo) {
+  const box = $('vRes'); box.classList.remove('hide');
+  if (!(camOn && $('continuo').checked)) setTimeout(() => { try { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { } }, 50);
+  S.atual = r;
+  const proxBtn = camOn && !$('continuo').checked ? '<button class="pri" data-a="prox">Próxima leitura ▶</button>' : '';
+
+  if (r.status === 'AMBIGUO') {
+    beep('rep'); box.className = 'card res-warn';
+    box.innerHTML = '<div class="tit">Mais de um equipamento com esse código</div><div class="small">Toque no equipamento certo:</div>' +
+      r.candidatos.map(c => '<button class="cand" data-a="cand" data-id="' + esc(c.id) + '"><b>' + esc(c.eqp) + '</b><br><small>' +
+        esc(c.chave) + ' = ' + esc(r.codigo.replace(/^\w+:/, '')) + ' · Pat ' + esc(c.pat) + ' · TAG ' + esc(c.tag) + ' · ' + esc(c.setor) + '</small></button>').join('') +
+      '<div class="row">' + proxBtn + '</div>';
+    return;
+  }
+
+  if (r.status === 'REPETIDO' || r.status === 'CONSULTA') {
+    const a = r.anterior;
+    const rep = r.status === 'REPETIDO';
+    beep(rep ? 'rep' : 'ok');
+    box.className = 'card ' + (rep ? 'res-rep' : 'res-info');
+    let h = '<div class="tit">' + (rep ? '🔁 JÁ COMPUTADO' : '🔎 CONSULTA') + '</div>';
+    h += a ? '<div class="alerta">Computado por <b>' + esc(a.nome) + (rep && r.proprio ? ' (você)' : '') + '</b> em <b>' + esc(a.local) + '</b><br>' + esc(a.data) + '</div>'
+           : '<div class="alerta">Ainda <b>não computado</b> neste inventário.</div>';
+    h += r.equipamento ? blocoEquip(r.equipamento) : '<div class="eqp">Equipamento NÃO CADASTRADO na base</div><div class="small">Código: ' + esc(r.codigo) + '</div>';
+    h += '<div class="row">';
+    if (rep && a && r.podeMover && normal(a.local) !== normal(S.local)) h += '<button data-a="mover" data-linha="' + a.linha + '">Mudar local para ' + esc(S.local) + '</button>';
+    h += proxBtn + '</div>';
+    box.innerHTML = h;
+    return;
+  }
+
+  // status OK
+  const e = r.equipamento;
+  let cls, tit, extra = '';
+  if (r.resultado === 'CONFORME') { cls = 'res-ok'; tit = '✅ CONFORME'; beep('ok'); }
+  else if (r.resultado.indexOf('DIVERGENTE') >= 0) {
+    cls = 'res-warn'; tit = '⚠️ SETOR DIVERGENTE'; beep('warn');
+    extra = '<div class="alerta">Cadastrado em <b>' + esc(e.setor) + '</b>, encontrado em <b>' + esc(r.local) + '</b>.</div>';
+  } else { cls = 'res-bad'; tit = '❌ NÃO CADASTRADO'; beep('bad'); extra = '<div class="alerta">Código lido: ' + esc(r.codigo) + '<br>Descreva o equipamento na observação.</div>'; }
+  box.className = 'card ' + cls;
+  box.innerHTML = '<div class="tit">' + tit + '</div>' + extra + (e ? blocoEquip(e) : '') +
+    htmlIdent('') +
+    '<label>Observação</label><textarea id="obs" rows="2" placeholder="Opcional"></textarea>' +
+    '<div class="row"><button data-a="obs">Salvar obs.</button><button data-a="desf">Desfazer leitura</button></div>' +
+    '<div class="row">' + proxBtn + '</div>';
+
+  // atualiza o painel localmente (o servidor reconfirma a cada 40 s)
+  const p = S.painel;
+  if (p && e) {
+    const i = p.pendentes.findIndex(x => String(x.id) === String(e.id));
+    if (i >= 0) p.pendentes.splice(i, 1);
+  }
+  if (p) {
+    if (r.resultado === 'CONFORME') p.conformes++;
+    else p.recebidos.push({ eqp: e ? e.eqp : '', pat: e ? e.pat : '', setor: e ? e.setor : '', cod: r.codigo, resultado: r.resultado, por: S.user.nome });
+    renderPainel();
+  }
+  S.hist.unshift({ h: r.hora.slice(11, 16), t: e ? e.eqp : 'NÃO CADASTRADO', pat: e ? e.pat : r.codigo, res: r.resultado });
+  S.hist = S.hist.slice(0, 15);
+  $('vHist').classList.remove('hide');
+  $('ulHist').innerHTML = S.hist.map(x => '<li>' + esc(x.h) + ' · <b>' + esc(x.t) + '</b><br><small>Pat ' + esc(x.pat) + ' · ' + esc(x.res) + '</small></li>').join('');
+}
+/* Pendências de identificação: chips que ligam/desligam (pode marcar mais de um) */
+function htmlIdent(atual) {
+  const sel = String(atual || '').split(';').map(s => s.trim());
+  return '<label>Identificação <small>(marque se houver problema · pode marcar mais de um)</small></label><div>' +
+    S.ident.map(c => '<button class="chip' + (sel.indexOf(c) >= 0 ? ' sel' : '') + '" data-a="ident" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') +
+    '</div>';
+}
+function identSelecionada() { return [...document.querySelectorAll('#vRes .chip.sel')].map(c => c.dataset.c); }
+
+function normal(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(); }
+
+async function acaoResultado(ev) {
+  const b = ev.target.closest('button'); if (!b || !b.dataset.a) return;
+  const r = S.atual, a = b.dataset.a;
+  const ref = r && r.status === 'OK' ? { linha: r.linha, id: r.equipamento ? r.equipamento.id : '', codigo: r.codigo } : null;
+  try {
+    if (a === 'prox') { $('vRes').classList.add('hide'); retomar(); }
+    else if (a === 'fechar') { $('vRes').classList.add('hide'); }
+    else if (a === 'cand') { processar('ID:' + b.dataset.id, 'MANUAL'); }
+    else if (a === 'ident') {
+      b.classList.toggle('sel');
+      const sel = identSelecionada();
+      try {
+        if (S.modo === 'ronda') { const x = await api('atualizarItemRonda', refRonda(r.item, { ident: sel })); atualizarItemLocal(x.item); }
+        else {
+          await api('atualizarLeitura', Object.assign({ ident: sel }, ref));
+          if (r.ref) { r.ref.cond = sel.join('; '); if (S.modoLista === 'lidos') renderLista(); }
+        }
+        toast(sel.length ? 'Registrado: ' + sel.join(', ') : 'Identificação OK (sem pendência)');
+      } catch (e) { b.classList.toggle('sel'); throw e; }
+    }
+    else if (a === 'obs') {
+      if (S.modo === 'ronda') { const x = await api('atualizarItemRonda', refRonda(r.item, { obs: $('obs').value })); atualizarItemLocal(x.item); }
+      else { await api('atualizarLeitura', Object.assign({ obs: $('obs').value }, ref)); if (r.ref) r.ref.obs = $('obs').value; }
+      toast('Observação salva.');
+    }
+    else if (a === 'desfR') {
+      if (!confirm('Excluir esta leitura da ronda?')) return;
+      await api('atualizarItemRonda', refRonda(r.item, { desfazer: true }));
+      $('vRes').classList.add('hide'); toast('Leitura excluída da ronda.'); abrirRonda(S.ronda.id); retomar();
+    }
+    else if (a === 'desf') {
+      if (!confirm('Excluir esta leitura?')) return;
+      await api('desfazerLeitura', ref);
+      if (r.edicao) {
+        $('vRes').classList.add('hide'); toast('Leitura excluída.'); carregarPainel(true);
+        if (S.modoLista === 'lidos') { S.lidos = await api('leiturasLocal', S.local); renderLista(); }
+        return;
+      }
+      $('vRes').classList.add('hide'); S.hist.shift();
+      $('ulHist').innerHTML = S.hist.map(x => '<li>' + esc(x.h) + ' · <b>' + esc(x.t) + '</b><br><small>Pat ' + esc(x.pat) + ' · ' + esc(x.res) + '</small></li>').join('');
+      toast('Leitura excluída.'); carregarPainel(true); retomar();
+    }
+    else if (a === 'mover') {
+      const an = r.anterior;
+      const x = await api('atualizarLeitura', { linha: an.linha, id: an.id, codigo: an.cod, novoLocal: S.local });
+      toast('Local atualizado: ' + x.resultado); $('vRes').classList.add('hide'); carregarPainel(true); retomar();
+    }
+  } catch (e) { erro(e); }
+}
+
+/* ---------- rondas: lê tudo no setor, mostra só as não conformidades ---------- */
+function refRonda(item, extra) { return Object.assign({ ronda: S.ronda.id, id: item.id, codigo: item.cod }, extra); }
+function ehNC(i) { return i.resultado !== 'CONFORME' || !!i.ident; }
+function tiposNC(i) {
+  const t = [];
+  if (i.resultado === 'NC - SETOR DIVERGENTE') t.push('Setor divergente (pertence a ' + i.setor + ')');
+  if (i.resultado === 'NC - NÃO CADASTRADO') t.push('Não cadastrado');
+  if (i.ident) t.push(i.ident);
+  return t;
+}
+async function abrirRondas() {
+  if (!lerLocal()) return;
+  S.modo = 'ronda'; S.ronda = null; clearInterval(timer); await pararCamera();
+  $('rsSetor').textContent = S.local;
+  mostrar('vRondas');
+  $('ulRondas').innerHTML = '<li class="small">Carregando…</li>';
+  try {
+    const l = await api('listarRondas', S.local);
+    $('ulRondas').innerHTML = l.length ? l.map(r => '<li data-id="' + esc(r.id) + '" style="cursor:pointer"><b>' + esc(r.criada) + '</b> ' +
+      '<span class="tag ' + (r.status === 'ABERTA' ? 'and' : 'ok') + '">' + esc(r.status) + '</span><br><small>por ' + esc(r.por) +
+      ' · ' + r.lidos + ' lidos · ' + r.nc + ' não conformes · ' + esc(r.id) + '</small></li>').join('')
+      : '<li><i>Nenhuma ronda neste setor ainda.</i></li>';
+  } catch (e) { erro(e); }
+}
+async function abrirRonda(id) {
+  try {
+    S.ronda = await api('getRonda', id); S.modo = 'ronda';
+    mostrar('vRonda', 'vScan'); renderRonda();
+  } catch (e) { erro(e); }
+}
+async function novaRonda() {
+  if (!confirm('Iniciar uma ronda em ' + S.local + '?')) return;
+  try {
+    S.ronda = await api('iniciarRonda', S.local); S.modo = 'ronda';
+    mostrar('vRonda', 'vScan'); renderRonda(); toast('Ronda iniciada. Leia todos os equipamentos do setor.');
+  } catch (e) { erro(e); }
+}
+function renderRonda() {
+  const ro = S.ronda; if (!ro) return;
+  const s = ro.resumo, aberta = ro.status === 'ABERTA';
+  $('roTit').textContent = 'Ronda · ' + ro.setor;
+  $('roStatus').textContent = ro.status; $('roStatus').className = 'tag fix ' + (aberta ? 'and' : 'ok');
+  const pct = s.lidos ? Math.round(100 * s.ok / s.lidos) : 0;
+  $('roBar').style.width = pct + '%';
+  $('roTxt').innerHTML = 'Iniciada ' + esc(ro.criada) + ' por ' + esc(ro.por) + '<br><b>' + s.lidos + '</b> lidos · <b>' + s.ok +
+    '</b> conformes · <b>' + s.nc + '</b> não conformes · conformidade ' + pct + '%';
+  const lst = S.roLista === 'nc' ? ro.naoConformes : ro.leituras;
+  $('btnRoNC').className = S.roLista === 'nc' ? 'pri' : ''; $('btnRoTodas').className = S.roLista === 'nc' ? '' : 'pri';
+  $('btnRoNC').textContent = 'Não conformidades (' + ro.naoConformes.length + ')';
+  $('btnRoTodas').textContent = 'Todas as leituras (' + ro.leituras.length + ')';
+  $('ulRonda').innerHTML = lst.length ? lst.map(i => '<li data-linha="' + i.linha + '" style="cursor:pointer">' + (ehNC(i) ? '⚠️' : '✅') +
+    ' <b>' + esc(i.eqp || 'NÃO CADASTRADO') + '</b><br><small>' +
+    'Pat ' + esc(i.pat || '-') + ' · TAG ' + esc(i.tag || '-') + (i.eqp ? '' : ' · código ' + esc(i.cod)) + '<br>' +
+    esc(ehNC(i) ? tiposNC(i).join(' · ') : 'Conforme') + ' · lido por ' + esc(i.por) + (i.obs ? '<br>Obs.: ' + esc(i.obs) : '') + '</small></li>').join('')
+    : '<li><i>' + (S.roLista === 'nc' ? 'Nenhuma não conformidade até agora.' : 'Nenhuma leitura ainda.') + '</i></li>';
+  $('roResumo').innerHTML = aberta ? '' : '<div class="alerta"><b>Ronda fechada</b> em ' + esc(ro.fechada) + ' por ' + esc(ro.fechadaPor) +
+    '.<br>Relatório: planilha › menu Inventário › Relatório de uma ronda.</div>';
+  const podeFechar = aberta && (S.user.perm.concluir || normal(ro.por) === normal(S.user.nome));
+  $('btnFecharRonda').classList.toggle('hide', !podeFechar);
+  $('vScan').classList.toggle('hide', !aberta);
+}
+function atualizarItemLocal(item) {
+  if (!S.ronda || !item) return;
+  const todas = S.ronda.leituras, kt = todas.findIndex(x => x.linha === item.linha);
+  if (kt >= 0) todas[kt] = item;
+  const lista = S.ronda.naoConformes, k = lista.findIndex(x => x.linha === item.linha);
+  const antesNC = k >= 0;
+  if (ehNC(item)) { if (antesNC) lista[k] = item; else lista.unshift(item); }
+  else if (antesNC) lista.splice(k, 1);
+  const s = S.ronda.resumo;
+  if (antesNC !== ehNC(item)) { if (ehNC(item)) { s.nc++; s.ok--; } else { s.nc--; s.ok++; } }
+  renderRonda();
+}
+/* Card de uma leitura da ronda (recém-lida ou aberta depois pela lista) */
+function cardRonda(i, edicao) {
+  const box = $('vRes'); box.classList.remove('hide');
+  const proxBtn = !edicao && camOn && !$('continuo').checked ? '<button class="pri" data-a="prox">Próxima leitura ▶</button>' : '';
+  const nc = i.resultado !== 'CONFORME';
+  box.className = 'card ' + (i.resultado === 'NC - NÃO CADASTRADO' ? 'res-bad' : nc ? 'res-warn' : 'res-ok');
+  const tit = i.resultado === 'CONFORME' ? '✅ CONFORME' : i.resultado === 'NC - SETOR DIVERGENTE' ? '⚠️ SETOR DIVERGENTE' : '❌ NÃO CADASTRADO';
+  box.innerHTML = '<div class="tit">' + (edicao ? '✏️ ' : '') + tit + '</div>' +
+    (edicao ? '<div class="small">Lido por ' + esc(i.por) + ' em ' + esc(i.data) + '</div>' : '') +
+    (i.resultado === 'NC - SETOR DIVERGENTE' ? '<div class="alerta">Pertence a <b>' + esc(i.setor) + '</b>, encontrado em <b>' + esc(i.local) + '</b>.</div>' : '') +
+    (i.eqp ? blocoEquip(i) : '<div class="alerta">Código lido: ' + esc(i.cod) + '<br>Descreva o equipamento na observação.</div>') +
+    htmlIdent(i.ident) +
+    '<label>Observação</label><textarea id="obs" rows="2" placeholder="Opcional">' + esc(i.obs) + '</textarea>' +
+    '<div class="row"><button data-a="obs">Salvar obs.</button><button data-a="desfR">Excluir leitura</button></div>' +
+    '<div class="row">' + proxBtn + (edicao ? '<button data-a="fechar">Fechar</button>' : '') + '</div>';
+  if (edicao) setTimeout(() => { try { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { } }, 50);
+}
+function tratarRonda(r) {
+  const box = $('vRes'); box.classList.remove('hide');
+  if (!$('continuo').checked) setTimeout(() => { try { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { } }, 50);
+  S.atual = r;
+  const i = r.item;
+  if (r.status === 'REPETIDO') {
+    beep('rep'); box.className = 'card res-rep';
+    const proxBtn = camOn && !$('continuo').checked ? '<button class="pri" data-a="prox">Próxima leitura ▶</button>' : '';
+    box.innerHTML = '<div class="tit">🔁 JÁ LIDO NESTA RONDA</div><div class="alerta">Por <b>' + esc(i.por) + '</b> em ' + esc(i.data) + '</div>' +
+      (i.eqp ? blocoEquip(i) : '<div class="small">Código: ' + esc(i.cod) + '</div>') + '<div class="row">' + proxBtn + '</div>';
+    return;
+  }
+  beep(i.resultado === 'CONFORME' ? 'ok' : i.resultado === 'NC - NÃO CADASTRADO' ? 'bad' : 'warn');
+  cardRonda(i, false);
+  S.ronda.resumo.lidos++;
+  if (ehNC(i)) S.ronda.resumo.nc++; else S.ronda.resumo.ok++;
+  if (ehNC(i)) S.ronda.naoConformes.unshift(i);
+  S.ronda.leituras.unshift(i);
+  renderRonda();
+}
+async function fecharRondaUI() {
+  const s = S.ronda.resumo;
+  if (!confirm('Fechar a ronda de ' + S.ronda.setor + '?\n\n' + s.lidos + ' lidos · ' + s.nc + ' não conformes.\nDepois de fechada não aceita mais leituras.')) return;
+  try {
+    await pararCamera();
+    S.ronda = await api('fecharRonda', S.ronda.id); renderRonda(); $('vRes').classList.add('hide');
+    toast('Ronda fechada.');
+  } catch (e) { erro(e); }
+}
+
+/* ---------- eventos ---------- */
+$('btnRondas').onclick = abrirRondas;
+$('btnVoltarR').onclick = () => { S.modo = 'inv'; mostrar('vLocal'); };
+$('btnNovaRonda').onclick = novaRonda;
+$('ulRondas').onclick = ev => { const li = ev.target.closest('li[data-id]'); if (li) abrirRonda(li.dataset.id); };
+$('btnSairRonda').onclick = async () => { await pararCamera(); $('vRes').classList.add('hide'); abrirRondas(); };
+$('btnAtuRonda').onclick = () => abrirRonda(S.ronda.id);
+$('btnFecharRonda').onclick = fecharRondaUI;
+$('btnRoNC').onclick = () => { S.roLista = 'nc'; renderRonda(); };
+$('btnRoTodas').onclick = () => { S.roLista = 'todas'; renderRonda(); };
+$('ulRonda').onclick = ev => {
+  const li = ev.target.closest('li[data-linha]'); if (!li || !S.ronda) return;
+  const i = S.ronda.leituras.find(x => String(x.linha) === li.dataset.linha); if (!i) return;
+  if (S.ronda.status !== 'ABERTA') return toast('Ronda fechada: não aceita mais alterações.');
+  S.atual = { status: 'OK', item: i, edicao: true }; cardRonda(i, true);
+};
+$('btnLidos').onclick = () => lista('lidos');
+$('ul').onclick = ev => { const li = ev.target.closest('li[data-k]'); if (li) abrirLeituraInv(S.lidos[Number(li.dataset.k)]); };
+$('btnEntrar').onclick = entrar;
+$('lgPin').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+$('btnSair').onclick = sair;
+$('btnIniciar').onclick = iniciar;
+$('selLocal').onchange = () => {
+  const outro = $('selLocal').value === '__outro__';
+  $('localOutro').classList.toggle('hide', !outro);
+  if (outro) $('localOutro').focus();
+};
+$('btnTrocar').onclick = () => { pararCamera(); clearInterval(timer); mostrar('vLocal'); };
+$('btnPend').onclick = () => lista('pend');
+$('btnOutro').onclick = () => lista('outro');
+$('btnRec').onclick = () => lista('rec');
+$('filtro').oninput = renderLista;
+$('btnConcluir').onclick = concluirOuReabrir;
+$('btnAtualizar').onclick = () => carregarPainel();
+$('btnCam').onclick = ligarCamera;
+$('foto').onchange = lerFoto;
+$('btnBuscar').onclick = buscarManual;
+$('manual').addEventListener('keydown', e => { if (e.key === 'Enter') buscarManual(); });
+// Fora do Google a câmera ao vivo funciona: vira o botão principal e a leitura contínua vem ligada
+const contSalvo = localStorage.getItem('inv_cont');
+$('continuo').checked = contSalvo == null ? EXTERNO : contSalvo === '1';
+if (EXTERNO) {
+  $('btnCam').className = 'pri'; $('btnCam').textContent = '🎥 Ligar câmera ao vivo';
+  $('btnCam').style.padding = '16px'; $('btnCam').style.fontSize = '17px';
+  const lbl = $('foto').parentElement; lbl.classList.remove('pri'); lbl.style.color = '#202124'; lbl.style.padding = '11px'; lbl.style.fontSize = '15px';
+  $('vScan').insertBefore($('btnCam').parentElement, lbl);
+  $('vScan').insertBefore($('reader'), lbl);
+}
+if (!EXTERNO && localStorage.getItem('inv_live_off') === '1') {
+  $('btnCam').parentElement.classList.add('hide');
+  $('continuo').parentElement.classList.add('hide');
+}
+$('continuo').onchange = e => localStorage.setItem('inv_cont', e.target.checked ? '1' : '0');
+$('vRes').addEventListener('click', acaoResultado);
+
+/* ---------- início: reaproveita a sessão se ainda válida ---------- */
+$('lgLogin').value = localStorage.getItem('inv_login') || '';
+if (S.token) {
+  gs('getInicio', S.token).then(aplicarInicio).catch(() => sairLocal());
+} else {
+  mostrar('vLogin');
+}
+</script>
+</body>
+</html>
