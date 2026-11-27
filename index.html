@@ -162,6 +162,12 @@ let qr = null, qrFile = null, camOn = false, timer = null;
 /* Dentro do Google usa google.script.run; fora (GitHub Pages, com câmera ao vivo) chama a API do Apps Script. */
 const API_URL = 'https://script.google.com/macros/s/AKfycbxh9z5CeklLip9qJnU41r_hMxGsTcWGMTUHsi8QGoBg_l5V63bSJ824D36FHYAZ2tuteg/exec';
 const EXTERNO = !(window.google && google.script && google.script.run);
+const LEITOR_URL = 'https://carlosrochadur.github.io/inventario-ec/';   // leitor com câmera ao vivo
+function abrirLeitorExterno() {
+  const a = document.createElement('a');
+  a.href = LEITOR_URL; a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+}
 function gs(fn, ...args) {
   if (EXTERNO) {
     return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
@@ -362,6 +368,7 @@ function formatos() {
   return [F.QR_CODE, F.DATA_MATRIX, F.CODE_128, F.CODE_39, F.EAN_13];
 }
 async function ligarCamera() {
+  if (!EXTERNO) { abrirLeitorExterno(); return; }   // dentro do Google a câmera ao vivo é bloqueada
   if (camOn) return pararCamera();
   try {
     if (!qr) qr = new Html5Qrcode('reader', { formatsToSupport: formatos(), experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
@@ -372,7 +379,7 @@ async function ligarCamera() {
   } catch (e) {
     if (EXTERNO) { toast('Não consegui abrir a câmera. Permita o acesso à câmera para este site nas configurações do navegador. (' + (e.message || e) + ')', 7000); return; }
     // Dentro do Google a câmera ao vivo é bloqueada: esconde a opção e fica só a foto
-    localStorage.setItem('inv_live_off', '1');
+    
     $('btnCam').parentElement.classList.add('hide');
     $('continuo').parentElement.classList.add('hide');
     toast('Câmera ao vivo bloqueada neste aparelho. Use o botão "Ler etiqueta", que funciona por foto.', 6000);
@@ -750,9 +757,14 @@ if (EXTERNO) {
   $('vScan').insertBefore($('btnCam').parentElement, lbl);
   $('vScan').insertBefore($('reader'), lbl);
 }
-if (!EXTERNO && localStorage.getItem('inv_live_off') === '1') {
-  $('btnCam').parentElement.classList.add('hide');
+if (!EXTERNO) {
+  // Link antigo (dentro do Google): a câmera ao vivo não funciona aqui, então o botão leva ao leitor novo
+  $('btnCam').textContent = '🎥 Abrir leitor com câmera ao vivo';
   $('continuo').parentElement.classList.add('hide');
+  const aviso = document.createElement('p');
+  aviso.className = 'small';
+  aviso.innerHTML = 'Este é o leitor antigo (só por foto). Para ler com a câmera ao vivo use <a href="' + LEITOR_URL + '" target="_blank" rel="noopener">' + LEITOR_URL + '</a>';
+  $('vLogin').appendChild(aviso);
 }
 $('continuo').onchange = e => localStorage.setItem('inv_cont', e.target.checked ? '1' : '0');
 $('vRes').addEventListener('click', acaoResultado);
